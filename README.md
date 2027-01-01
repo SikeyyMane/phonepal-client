@@ -1,15 +1,15 @@
-# PhonePal 0.2 client preview
+# PhonePal 0.4 client preview
 
-Fabric client source for Minecraft Java 1.21.11. Build with the included GitHub Actions workflow or Java 21 and Gradle. The installable JAR has not been built or tested in Minecraft here.
+The Worker address is built in: https://phonepal-server.lusiferfusiongamer.workers.dev
 
-## Build and connect
-1. Upload the contents of this folder to a GitHub repository, including .github.
-2. Run Build PhonePal in Actions and download the phonepal-jar artifact from a successful run.
-3. Extract the artifact and put the non-sources JAR and Fabric API in the Minecraft mods folder.
-4. Open PhonePal from the title screen or press O in a world.
-5. In Settings, enter the HTTPS address of the matching PhonePal 0.2 Worker and click Connect.
-6. Each player must connect once before another player can send a friend request. Add friends from Home, accept requests under Requests, and open DMs to chat.
-7. For an Ely.by head, enter the Ely username in Settings and save preferences. Otherwise the client tries the Mojang skin and falls back to a default head.
+## Build and use
+1. Upload this folder's contents to the client GitHub repository, including .github.
+2. Run Build PhonePal in Actions. Download phonepal-jar from the successful run.
+3. Extract the artifact. Install the non-sources JAR and Fabric API in the Minecraft 1.21.11 mods folder.
+4. Open PhonePal. The client connects automatically. Each player must connect once before another can send a friend request.
+5. Use Home to add a player, Requests to accept, and DMs to chat. Set an optional Ely.by username under Settings > Skin.
+
+The server repository must deploy the matching PhonePal Worker with Durable Objects. The client shows connection details under Settings > Server.
 
 ## Limitations
-Names are self-asserted. Account sign-up and sign-in are not implemented. Anyone can claim a name. Do not use this preview for private conversations or a public release. It has not been compiled or tested in game. Skin downloads depend on external services. The client displays heads in PhonePal, and does not replace in-world player models.
+Player names are unverified. This preview has no account sign-in and is unsuitable for private chats or public release. It has not been compiled or tested in Minecraft in this workspace.

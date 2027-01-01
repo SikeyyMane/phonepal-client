@@ -24,24 +24,14 @@ final class SocialConnection implements WebSocket.Listener {
     private long nextAttempt, lastSeen = -1;
     private String lastPresence = "";
     private CompletableFuture<WebSocket> queue = CompletableFuture.completedFuture(null);
-    SocialConnection() {
-        try {
-            Properties p = new Properties();
-            if (Files.exists(file)) try (var in = Files.newInputStream(file)) { p.load(in); }
-            address = p.getProperty("address", "");
-        } catch (Exception ignored) {}
-    }
-    void setAddress(String value) {
-        address = value.trim();
+    static final String DEFAULT_ADDRESS="https://phonepal-server.lusiferfusiongamer.workers.dev";
+    SocialConnection() { address=DEFAULT_ADDRESS; }
+    void reconnect() {
         generation++;
-        if (socket != null) socket.abort();
-        socket = null; connected = false; connecting = false; data = new JsonObject();
-        lastSeen = -1; lastPresence = ""; nextAttempt = 0; error = "";
-        try {
-            Files.createDirectories(file.getParent());
-            Properties p = new Properties(); p.setProperty("address",address);
-            try (var out = Files.newOutputStream(file)) { p.store(out,"PhonePal"); }
-        } catch (Exception e) { error = "Could not save address"; }
+        if(socket!=null) socket.abort();
+        socket=null; connected=false; connecting=false; data=new JsonObject();
+        lastSeen=-1; lastPresence=""; nextAttempt=0; error="";
+        address=DEFAULT_ADDRESS;
     }
     void tick(Minecraft mc) {
         if (address.isBlank()) return;
@@ -60,9 +50,11 @@ final class SocialConnection implements WebSocket.Listener {
                     private final StringBuilder buffer = new StringBuilder();
                     public void onOpen(WebSocket ws) {
                         if (g != generation) { ws.abort(); return; }
-                        socket=ws; connected=true; connecting=false; error="";
-                        synchronized (SocialConnection.this) { queue=CompletableFuture.completedFuture(ws); }
-                        send("type","hello","name",mc.getUser().getName());
+                        synchronized (SocialConnection.this) {
+                            socket=ws; queue=CompletableFuture.completedFuture(ws);
+                            connected=true; connecting=false; error="";
+                            send("type","hello","name",mc.getUser().getName());
+                        }
                         ws.request(1);
                     }
                     public CompletionStage<?> onText(WebSocket ws, CharSequence text, boolean last) {
@@ -70,18 +62,18 @@ final class SocialConnection implements WebSocket.Listener {
                             buffer.append(text);
                             if (last) {
                                 String message=buffer.toString(); buffer.setLength(0);
-                                mc.execute(() -> receive(message,mc));
+                                mc.execute(() -> { if(g == generation) receive(message,mc); });
                             }
                         }
                         ws.request(1); return null;
                     }
                     public CompletionStage<?> onClose(WebSocket ws,int code,String reason) {
-                        if (g == generation) disconnected("Connection closed"); return null;
+                        if (g == generation) { disconnected("Connection closed"); diagnose(g); } return null;
                     }
                     public void onError(WebSocket ws,Throwable t) {
-                        if (g == generation) disconnected("Connection failed");
+                        if (g == generation) { disconnected("Connection failed"); diagnose(g); }
                     }
-                }).exceptionally(t -> { if (g == generation) disconnected("Connection failed"); return null; });
+                }).exceptionally(t -> { if (g == generation) { disconnected("Connection failed"); diagnose(g); } return null; });
             } catch (Exception e) { connecting=false; error="Invalid server address"; }
         }
         if (connected) {
@@ -94,8 +86,28 @@ final class SocialConnection implements WebSocket.Listener {
             }
         }
     }
+    private void diagnose(int g) {
+        if(g!=generation) return;
+        error="Cannot open the live connection.";
+        try {
+            URI base=URI.create(address).resolve("/");
+            HttpRequest request=HttpRequest.newBuilder(base).timeout(Duration.ofSeconds(8)).GET().build();
+            http.sendAsync(request,HttpResponse.BodyHandlers.ofString()).whenComplete((response,failure)->{
+                if(g!=generation || connected) return;
+                if(failure!=null) { error="Cannot reach the Worker address."; return; }
+                if(response.statusCode()!=200) { error="Worker returned HTTP "+response.statusCode()+"."; return; }
+                try {
+                    JsonObject info=JsonParser.parseString(response.body()).getAsJsonObject();
+                    String version=info.has("version")?info.get("version").getAsString():"";
+                    if(!version.startsWith("0.2.")) error="Worker is not PhonePal 0.2.";
+                    else error="Worker reached; live connection failed.";
+                } catch(Exception ignored) { error="Address did not return PhonePal status."; }
+            });
+        } catch(Exception ignored) { error="Check the Worker address."; }
+    }
+
     private void disconnected(String why) {
-        connected=false; connecting=false; socket=null; lastPresence=""; error=why;
+        connected=false; connecting=false; socket=null; lastPresence=""; data=new JsonObject(); error=why;
     }
     synchronized void send(String... fields) {
         if (!connected || socket == null) { error="Not connected"; return; }
